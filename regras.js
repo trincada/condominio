@@ -1,0 +1,220 @@
+// Regras do aplicativo: contas, situação de envio e textos.
+// Nada aqui mexe na tela nem no banco de dados.
+
+export const ANDARES = 16;
+export const POR_ANDAR = 4;
+export const UNIDADES = [];
+for (let a = 1; a <= ANDARES; a++) {
+  for (let n = 1; n <= POR_ANDAR; n++) UNIDADES.push(String(a * 100 + n));
+}
+
+export const ESPACOS = { churrasqueira: 'Churrasqueira', gourmet: 'Salão gourmet' };
+export const TIPOS_MUDANCA = { saida: 'Saída', entrada: 'Entrada' };
+export const NOME_TIPO = { gas: 'Medição de gás', reservas: 'Reservas dos salões', mudancas: 'Mudanças' };
+
+// ---------- datas ----------
+export const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+const SEMANA = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'];
+const dois = n => String(n).padStart(2, '0');
+export const maiuscula = s => s.charAt(0).toUpperCase() + s.slice(1);
+
+export const isoDe = d => `${d.getFullYear()}-${dois(d.getMonth() + 1)}-${dois(d.getDate())}`;
+export const hoje = () => isoDe(new Date());
+export const mesDe = iso => iso.slice(0, 7);
+export const dataDe = iso => { const [a, m, d] = iso.split('-').map(Number); return new Date(a, m - 1, d); };
+export function somarMes(mes, n) {
+  const [a, m] = mes.split('-').map(Number);
+  const t = a * 12 + m - 1 + n;
+  return `${Math.floor(t / 12)}-${dois(t % 12 + 1)}`;
+}
+export const distanciaMeses = (de, ate) => {
+  const [a, m] = de.split('-').map(Number), [b, n] = ate.split('-').map(Number);
+  return (b * 12 + n) - (a * 12 + m);
+};
+export const nomeDoMes = mes => MESES[+mes.slice(5, 7) - 1];
+export const mesExtenso = mes => `${nomeDoMes(mes)} de ${mes.slice(0, 4)}`;
+export const mesBarra = mes => `${nomeDoMes(mes)}/${mes.slice(0, 4)}`;
+export const dataBR = iso => iso ? iso.split('-').reverse().join('/') : '';
+export const diaMes = iso => `${iso.slice(8)}/${iso.slice(5, 7)}`;
+export const diaSemana = iso => SEMANA[dataDe(iso).getDay()];
+export const dataCurta = iso => `${diaMes(iso)} (${diaSemana(iso).slice(0, 3)})`;
+export const dataLonga = iso => `${maiuscula(diaSemana(iso))}, ${+iso.slice(8)} de ${nomeDoMes(iso)}`;
+export const quando = ms => {
+  const d = new Date(ms);
+  return `${dois(d.getDate())}/${dois(d.getMonth() + 1)}/${d.getFullYear()} às ${dois(d.getHours())}:${dois(d.getMinutes())}`;
+};
+export const dataValida = s => /^\d{4}-\d{2}-\d{2}$/.test(s || '') && isoDe(dataDe(s)) === s;
+
+// Quadradinhos do calendário, de domingo a sábado (null = fora do mês)
+export function diasDoCalendario(mes) {
+  const [a, m] = mes.split('-').map(Number);
+  const total = new Date(a, m, 0).getDate();
+  const dias = Array(new Date(a, m - 1, 1).getDay()).fill(null);
+  for (let d = 1; d <= total; d++) dias.push(`${mes}-${dois(d)}`);
+  while (dias.length % 7) dias.push(null);
+  return dias;
+}
+
+// ---------- gás ----------
+export const leitura = (gas, mes, u) => {
+  const v = gas[mes]?.leituras?.[u];
+  return typeof v === 'number' ? v : null;
+};
+
+// Última leitura registrada antes do mês pedido
+export function leituraAnterior(gas, mes, u) {
+  for (const m of Object.keys(gas).filter(m => m < mes).sort().reverse()) {
+    const valor = leitura(gas, m, u);
+    if (valor !== null) return { mes: m, valor };
+  }
+  return null;
+}
+
+export function ultimasLeituras(gas, mes, u, quantas = 13) {
+  return Object.keys(gas).filter(m => m <= mes).sort().reverse()
+    .map(m => ({ mes: m, valor: leitura(gas, m, u) }))
+    .filter(l => l.valor !== null).slice(0, quantas);
+}
+
+// Consumo "normal" do apartamento: valor do meio dos últimos 12 meses.
+// O valor do meio não se deixa enganar por um erro de digitação antigo.
+export function consumoTipico(gas, mes, u) {
+  const l = ultimasLeituras(gas, somarMes(mes, -1), u);
+  const difs = [];
+  for (let i = 0; i + 1 < l.length; i++) difs.push((l[i].valor - l[i + 1].valor) / distanciaMeses(l[i + 1].mes, l[i].mes));
+  const ok = difs.filter(d => d >= 0).sort((a, b) => a - b);
+  return ok.length ? ok[Math.floor(ok.length / 2)] : null;
+}
+
+// Devolve null se a leitura parece normal, 'menor' ou 'alto' se merece conferência
+export function avaliarLeitura(gas, mes, u, valor) {
+  const ant = leituraAnterior(gas, mes, u);
+  if (!ant) return null;
+  if (valor < ant.valor) return 'menor';
+  const tipico = consumoTipico(gas, mes, u);
+  if (tipico === null) return null;
+  const limite = Math.max(15, tipico * 3 + 5) * distanciaMeses(ant.mes, mes);
+  return valor - ant.valor > limite ? 'alto' : null;
+}
+
+export const faltando = (gas, mes) => UNIDADES.filter(u => leitura(gas, mes, u) === null);
+
+export function proximaFaltando(gas, mes, u) {
+  const f = faltando(gas, mes).filter(x => x !== u);
+  return f.find(x => +x > +u) || f[0] || null;
+}
+
+// ---------- situação de envio ----------
+// Cada item guarda uma "impressão digital" do que foi mandado. Se o item mudar
+// depois, a impressão não bate mais e o aplicativo avisa que precisa reenviar.
+export const chaveGas = doc => {
+  const t = UNIDADES.map(u => `${doc?.leituras?.[u] ?? ''}:${doc?.obs?.[u] ?? ''}`).join('|') + (doc?.data || '');
+  let h = 5381;
+  for (let i = 0; i < t.length; i++) h = (h * 33 ^ t.charCodeAt(i)) >>> 0;
+  return h.toString(36);
+};
+export const chaveReserva = r => [r.data, r.espaco, r.unidade, r.cancelada ? 'cancelada' : ''].join('|');
+export const chaveMudanca = m => [m.data, m.tipo, m.unidade, m.cancelada ? 'cancelada' : ''].join('|');
+export const chaveDe = (tipo, item) => tipo === 'gas' ? chaveGas(item) : tipo === 'reservas' ? chaveReserva(item) : chaveMudanca(item);
+
+// 'novo' | 'enviado' | 'corrigido' | 'cancelado' (avisar) | 'nada'
+export function situacao(tipo, item) {
+  if (!item.enviado) return item.cancelada ? 'nada' : 'novo';
+  if (item.enviado.chave === chaveDe(tipo, item)) return item.cancelada ? 'nada' : 'enviado';
+  return item.cancelada ? 'cancelado' : 'corrigido';
+}
+export const precisaEnviar = (tipo, item) => ['novo', 'corrigido', 'cancelado'].includes(situacao(tipo, item));
+
+export const doMes = (colecao, mes) => Object.entries(colecao)
+  .map(([id, x]) => ({ id, ...x }))
+  .filter(x => mesDe(x.data) === mes)
+  .sort((a, b) => a.data.localeCompare(b.data) || +a.unidade - +b.unidade || (a.criadoEm || 0) - (b.criadoEm || 0));
+
+export const ocupante = (reservas, data, espaco, menosId) => Object.entries(reservas)
+  .map(([id, r]) => ({ id, ...r }))
+  .find(r => r.data === data && r.espaco === espaco && !r.cancelada && r.id !== menosId) || null;
+
+// Último nome usado para a unidade (reservas e mudanças de entrada)
+export function nomeConhecido(reservas, mudancas, u) {
+  const nomes = [...Object.values(reservas), ...Object.values(mudancas).filter(m => m.tipo === 'entrada')]
+    .filter(x => x.unidade === u && !x.cancelada);
+  const entrou = Object.values(mudancas).filter(m => m.tipo === 'saida' && m.unidade === u && !m.cancelada).map(m => m.data).sort().pop();
+  return nomes.filter(x => x.nome && (!entrou || x.data > entrou)).sort((a, b) => a.data.localeCompare(b.data)).pop()?.nome || '';
+}
+
+// ---------- documentos para a Euro ----------
+// O mesmo documento vira prévia na tela, PDF e mensagem.
+const marca = (tipo, x) => ({ corrigido: 'CORREÇÃO', cancelado: 'CANCELADA' }[situacao(tipo, x)] || '');
+
+// Para correções: o que a Euro tinha recebido antes
+function antes(tipo, x) {
+  if (situacao(tipo, x) !== 'corrigido') return '';
+  const [data, onde, unidade] = x.enviado.chave.split('|');
+  return `antes era ${diaMes(data)}, ${(ESPACOS[onde] || TIPOS_MUDANCA[onde]).toLowerCase()}, apto ${unidade}`;
+}
+const marcaTexto = (tipo, x) => marca(tipo, x) ? ` - *${marca(tipo, x)}*${antes(tipo, x) ? ` (${antes(tipo, x)})` : ''}` : '';
+const notasCorrecao = (tipo, itens) => itens.filter(x => antes(tipo, x)).map(x => `Correção em ${diaMes(x.data)}, apto ${x.unidade}: ${antes(tipo, x)}.`);
+
+export function documentoGas(gas, mes, nome) {
+  const d = gas[mes] || {};
+  const anterior = somarMes(mes, -1);
+  const notas = [];
+  const linhas = UNIDADES.map(u => {
+    const ant = leituraAnterior(gas, mes, u), atual = leitura(gas, mes, u);
+    if (ant && ant.mes !== anterior) notas.push(`Apto ${u}: leitura anterior é de ${mesBarra(ant.mes)}.`);
+    if (d.obs?.[u]) notas.push(`Apto ${u}: ${d.obs[u]}`);
+    return [u, ant ? String(ant.valor) : '-', atual === null ? '-' : String(atual)];
+  });
+  const f = faltando(gas, mes);
+  if (f.length) notas.unshift(`Sem leitura neste mês: ${f.join(', ')}.`);
+  const titulo = `Medição de gás - ${mesExtenso(mes)}`;
+  const info = d.data ? `Leitura feita em ${dataBR(d.data)}` : '';
+  return {
+    tipo: 'gas', mes, titulo, nome, info, notas, duasColunas: true,
+    colunas: ['Apto', maiuscula(mesBarra(anterior)), maiuscula(mesBarra(mes))], linhas,
+    arquivo: `gas-${mes}.pdf`,
+    texto: [`*${titulo}*`, nome, info, '', 'Apto: mês passado > este mês',
+      ...linhas.map(l => `${l[0]}: ${l[1]} > *${l[2]}*`), ...(notas.length ? ['', ...notas] : [])]
+      .filter((l, i) => l || i > 2).join('\n'),
+  };
+}
+
+export function documentoReservas(itens, mes, nome, soNovidades) {
+  const titulo = `Reservas dos salões - ${mesExtenso(mes)}`;
+  const info = soNovidades ? 'Somente o que mudou desde o último envio' : '';
+  const ativas = itens.filter(r => !r.cancelada);
+  const total = Object.keys(ESPACOS).map(e => `${ESPACOS[e]}: ${ativas.filter(r => r.espaco === e).length}`).join('  |  ');
+  const temMarca = itens.some(r => marca('reservas', r));
+  return {
+    tipo: 'reservas', mes, titulo, nome, info, notas: [total, ...notasCorrecao('reservas', itens)],
+    colunas: ['Data', 'Apto', 'Local', 'Morador', ...(temMarca ? ['Situação'] : [])],
+    linhas: itens.map(r => [dataCurta(r.data), r.unidade, ESPACOS[r.espaco], r.nome || '', ...(temMarca ? [marca('reservas', r)] : [])]),
+    arquivo: `reservas-${mes}.pdf`,
+    texto: [`*${titulo}*`, nome, info, '',
+      ...itens.map(r => `${dataCurta(r.data)} - Apto *${r.unidade}* - ${ESPACOS[r.espaco]}${r.nome ? ` - ${r.nome}` : ''}${marcaTexto('reservas', r)}`),
+      '', total].filter((l, i) => l || i > 2).join('\n'),
+  };
+}
+
+export function documentoMudancas(itens, mes, nome, soNovidades) {
+  const titulo = `Mudanças - ${mesExtenso(mes)}`;
+  const info = soNovidades ? 'Somente o que mudou desde o último envio' : '';
+  const temMarca = itens.some(m => marca('mudancas', m));
+  const grupo = t => {
+    const g = itens.filter(m => m.tipo === t);
+    return g.length ? ['', `*${TIPOS_MUDANCA[t].toUpperCase()}*`, ...g.map(m => `${diaMes(m.data)} - Apto *${m.unidade}*${m.nome ? ` - ${m.nome}` : ''}${marcaTexto('mudancas', m)}`)] : [];
+  };
+  return {
+    tipo: 'mudancas', mes, titulo, nome, info, notas: notasCorrecao('mudancas', itens),
+    colunas: ['Data', 'Tipo', 'Apto', 'Morador', ...(temMarca ? ['Situação'] : [])],
+    linhas: itens.map(m => [dataCurta(m.data), TIPOS_MUDANCA[m.tipo], m.unidade, m.nome || '', ...(temMarca ? [marca('mudancas', m)] : [])]),
+    arquivo: `mudancas-${mes}.pdf`,
+    texto: [`*${titulo}*`, nome, info, ...grupo('saida'), ...grupo('entrada')].filter((l, i) => l || i > 2).join('\n'),
+  };
+}
+
+export const linkWhatsApp = (telefone, texto) => {
+  let n = String(telefone || '').replace(/\D/g, '');
+  if (n.length === 10 || n.length === 11) n = '55' + n;
+  return `https://wa.me/${n}?text=${encodeURIComponent(texto)}`;
+};
