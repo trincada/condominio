@@ -157,27 +157,32 @@ const notasCorrecao = (tipo, itens) => itens.filter(x => antes(tipo, x)).map(x =
 
 export function documentoGas(gas, mes, nome) {
   const d = gas[mes] || {};
-  const anterior = somarMes(mes, -1);
-  const notas = [];
+  const notas = UNIDADES.filter(u => d.obs?.[u]).map(u => `Apto ${u}: ${d.obs[u]}`);
+  // Cada linha: apto, leitura anterior, leitura atual, mês da anterior
   const linhas = UNIDADES.map(u => {
     const ant = leituraAnterior(gas, mes, u), atual = leitura(gas, mes, u);
-    if (ant && ant.mes !== anterior) notas.push(`Apto ${u}: leitura anterior é de ${mesBarra(ant.mes)}.`);
-    if (d.obs?.[u]) notas.push(`Apto ${u}: ${d.obs[u]}`);
-    return [u, ant ? String(ant.valor) : '-', atual === null ? '-' : String(atual)];
+    const quando = !ant ? '' : distanciaMeses(ant.mes, mes) < 12 ? nomeDoMes(ant.mes) : mesBarra(ant.mes);
+    return [u, ant ? String(ant.valor) : '-', atual === null ? '-' : String(atual), quando];
   });
   const f = faltando(gas, mes);
   if (f.length) notas.unshift(`Sem leitura neste mês: ${f.join(', ')}.`);
   const titulo = `Medição de gás - ${mesExtenso(mes)}`;
   const info = d.data ? `Leitura feita em ${dataBR(d.data)}` : '';
   return {
-    tipo: 'gas', mes, titulo, nome, info, notas, duasColunas: true,
-    colunas: ['Apto', maiuscula(mesBarra(anterior)), maiuscula(mesBarra(mes))], linhas,
+    tipo: 'gas', mes, titulo, nome, info, notas,
+    colunas: ['Apartamento', 'Leitura atual'], linhas,
     arquivo: `gas-${mes}.pdf`,
-    texto: [`*${titulo}*`, nome, info, '', 'Apto: mês passado > este mês',
-      ...linhas.map(l => `${l[0]}: ${l[1]} > *${l[2]}*`), ...(notas.length ? ['', ...notas] : [])]
+    // Na mensagem vai só o valor atual, uma linha por apartamento
+    texto: [`*${titulo}*`, nome, info, '',
+      ...linhas.map(l => `Apto ${l[0]}: *${l[2] === '-' ? 'não lido' : l[2]}*`), ...(notas.length ? ['', ...notas] : [])]
       .filter((l, i) => l || i > 2).join('\n'),
   };
 }
+// Texto ao lado do valor atual, no PDF e na prévia
+export const textoAnterior = (doc, l) => {
+  const quando = l[3] ?? doc.colunas[1].split('/')[0].toLowerCase();
+  return l[1] === '-' ? '(sem leitura anterior)' : `(em ${quando} era ${l[1]})`;
+};
 
 export function documentoReservas(itens, mes, nome, soNovidades) {
   const titulo = `Reservas dos salões - ${mesExtenso(mes)}`;
@@ -187,11 +192,11 @@ export function documentoReservas(itens, mes, nome, soNovidades) {
   const temMarca = itens.some(r => marca('reservas', r));
   return {
     tipo: 'reservas', mes, titulo, nome, info, notas: [total, ...notasCorrecao('reservas', itens)],
-    colunas: ['Data', 'Apto', 'Local', 'Morador', ...(temMarca ? ['Situação'] : [])],
-    linhas: itens.map(r => [dataCurta(r.data), r.unidade, ESPACOS[r.espaco], r.nome || '', ...(temMarca ? [marca('reservas', r)] : [])]),
+    colunas: ['Apto', 'Local', 'Data', 'Morador', ...(temMarca ? ['Situação'] : [])],
+    linhas: itens.map(r => [r.unidade, ESPACOS[r.espaco], dataCurta(r.data), r.nome || '', ...(temMarca ? [marca('reservas', r)] : [])]),
     arquivo: `reservas-${mes}.pdf`,
     texto: [`*${titulo}*`, nome, info, '',
-      ...itens.map(r => `${dataCurta(r.data)} - Apto *${r.unidade}* - ${ESPACOS[r.espaco]}${r.nome ? ` - ${r.nome}` : ''}${marcaTexto('reservas', r)}`),
+      ...itens.map(r => `Apto *${r.unidade}* - ${ESPACOS[r.espaco]} - ${dataCurta(r.data)}${r.nome ? ` - ${r.nome}` : ''}${marcaTexto('reservas', r)}`),
       '', total].filter((l, i) => l || i > 2).join('\n'),
   };
 }
@@ -202,12 +207,12 @@ export function documentoMudancas(itens, mes, nome, soNovidades) {
   const temMarca = itens.some(m => marca('mudancas', m));
   const grupo = t => {
     const g = itens.filter(m => m.tipo === t);
-    return g.length ? ['', `*${TIPOS_MUDANCA[t].toUpperCase()}*`, ...g.map(m => `${diaMes(m.data)} - Apto *${m.unidade}*${m.nome ? ` - ${m.nome}` : ''}${marcaTexto('mudancas', m)}`)] : [];
+    return g.length ? ['', `*${TIPOS_MUDANCA[t].toUpperCase()}*`, ...g.map(m => `Apto *${m.unidade}* - ${dataCurta(m.data)}${m.nome ? ` - ${m.nome}` : ''}${marcaTexto('mudancas', m)}`)] : [];
   };
   return {
     tipo: 'mudancas', mes, titulo, nome, info, notas: notasCorrecao('mudancas', itens),
-    colunas: ['Data', 'Tipo', 'Apto', 'Morador', ...(temMarca ? ['Situação'] : [])],
-    linhas: itens.map(m => [dataCurta(m.data), TIPOS_MUDANCA[m.tipo], m.unidade, m.nome || '', ...(temMarca ? [marca('mudancas', m)] : [])]),
+    colunas: ['Apto', 'Tipo', 'Data', 'Morador', ...(temMarca ? ['Situação'] : [])],
+    linhas: itens.map(m => [m.unidade, TIPOS_MUDANCA[m.tipo], dataCurta(m.data), m.nome || '', ...(temMarca ? [marca('mudancas', m)] : [])]),
     arquivo: `mudancas-${mes}.pdf`,
     texto: [`*${titulo}*`, nome, info, ...grupo('saida'), ...grupo('entrada')].filter((l, i) => l || i > 2).join('\n'),
   };
@@ -218,3 +223,25 @@ export const linkWhatsApp = (telefone, texto) => {
   if (n.length === 10 || n.length === 11) n = '55' + n;
   return `https://wa.me/${n}?text=${encodeURIComponent(texto)}`;
 };
+
+// ---------- planilha dos salões ----------
+// Um mês do jeito que a planilha espera: uma linha por dia de reserva
+export function mesParaPlanilha(reservas, mudancas, mes) {
+  const simSe = (tipo, l) => l.every(x => situacao(tipo, x) === 'enviado') ? 'SIM' : '';
+  const porDia = {};
+  for (const r of doMes(reservas, mes)) if (!r.cancelada) (porDia[+r.data.slice(8)] ??= []).push(r);
+  const unicos = l => [...new Set(l.filter(Boolean))];
+  return {
+    reservas: Object.entries(porDia).map(([dia, l]) => {
+      const aptos = unicos(l.map(r => r.unidade));
+      const marca = e => { const r = l.find(x => x.espaco === e); return !r ? '' : aptos.length > 1 ? `X (${r.unidade})` : 'X'; };
+      return {
+        dia: +dia, apto: aptos.length > 1 ? aptos.join(' / ') : +aptos[0],
+        churrasqueira: marca('churrasqueira'), gourmet: marca('gourmet'),
+        nome: unicos(l.map(r => (r.nome || '').toUpperCase())).join(' / '), enviado: simSe('reservas', l),
+      };
+    }),
+    mudancas: doMes(mudancas, mes).filter(m => !m.cancelada)
+      .map(m => ({ tipo: m.tipo, apto: +m.unidade, data: dataBR(m.data), enviado: simSe('mudancas', [m]) })),
+  };
+}

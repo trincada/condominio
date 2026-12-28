@@ -216,7 +216,11 @@ td { padding: 6px; border-bottom: 1px solid #D3DBE0; }
 .folha td { border-color: var(--linha); } .folha .papel td { border-color: #D3DBE0; }
 .papel td:first-child { white-space: nowrap; }
 .numeros th:not(:first-child), .numeros td:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
-.papel .numeros td:first-child, .papel .numeros td:last-child { font-weight: 600; }
+.papel table.gas td { padding: 9px 6px; }
+.papel table.gas td:first-child, .papel .apto { font: 600 19px var(--num); white-space: nowrap; }
+.papel table.gas b { font: 600 21px var(--num); display: inline-block; min-width: 48px; }
+.papel table.gas small { font-size: 14px; color: #51606C; white-space: nowrap; }
+.papel table.gas tr:nth-child(4n) td { border-bottom: 2px solid #8496A3; }
 .presa { position: sticky; bottom: 0; background: var(--fundo); padding: 10px 0 calc(4px + env(safe-area-inset-bottom)); margin: 0 0 -84px; border-top: 1px solid var(--linha); }
 
 /* ---- avisos ---- */

@@ -61,6 +61,8 @@ function aplicarLocal({ col, id, inteiro, depois }) {
 }
 
 // ---------- alterar, desfazer, refazer ----------
+let ultimaMexida = 0;
+export const mexeuAqui = () => Date.now() - ultimaMexida < 4000;
 const pilhaDesfazer = [], pilhaRefazer = [];
 export const podeDesfazer = () => pilhaDesfazer.at(-1) || null;
 export const podeRefazer = () => pilhaRefazer.at(-1) || null;
@@ -75,6 +77,7 @@ export function aplicar(descricao, mudancas, extra = {}) {
   const id = novoId();
   uteis.forEach(aplicarLocal);
   estado.historico[id] = registro;
+  ultimaMexida = Date.now();
   banco.gravar([...uteis, { col: 'historico', id, inteiro: true, depois: registro }]);
   if (!extra.desfaz && !extra.refaz) { pilhaDesfazer.push(id); pilhaRefazer.length = 0; }
   avisar();

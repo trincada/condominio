@@ -96,7 +96,9 @@ addEventListener('hashchange', () => {
 function situacaoNuvem() {
   if (!D.nuvem) return ['teste', 'Modo teste: os dados ficam só neste aparelho'];
   if (!estado.online) return ['fora', estado.pendente ? 'Sem internet. Salvo no aparelho, sobe quando a conexão voltar' : 'Sem internet. Pode usar normalmente'];
-  return estado.pendente ? ['subindo', 'Salvando na nuvem…'] : ['ok', 'Tudo salvo na nuvem'];
+  if (estado.pendente) return ['subindo', 'Salvando na nuvem…'];
+  if (Planilha.ligada() && Planilha.erro) return ['subindo', 'Salvo na nuvem. A planilha não atualizou: veja Ajustes'];
+  return ['ok', 'Tudo salvo na nuvem'];
 }
 const ferramentas = () => `<div class="ferramentas">
   <button class="icone" data-a="desfazer" aria-label="Desfazer" ${D.podeDesfazer() ? '' : 'disabled'}>${I.desfazer}</button>
@@ -140,7 +142,7 @@ function telaGas() {
     acao = `<a class="principal" href="#gas/${mes}/${falta[0]}">Continuar no ${falta[0]}</a><a class="secundario" href="#enviar/gas/${mes}">Enviar assim</a>`;
     linha = `${lidas} de ${UNIDADES.length} apartamentos. ${falta.length === 1 ? 'Falta' : 'Faltam'} ${falta.length}.`;
   } else {
-    acao = `<a class="${s === 'enviado' ? 'secundario' : 'principal'}" href="#enviar/gas/${mes}">${s === 'enviado' ? 'Enviar de novo' : 'Enviar para a Euro'}</a>`;
+    acao = `<a class="${s === 'enviado' ? 'secundario' : 'principal'}" href="#enviar/gas/${mes}">Enviar para a Euro</a>`;
     const prox = R.somarMes(mes, 1);
     if (s === 'enviado' && mes === HOJE_MES() && !estado.gas[prox]) acao += `<a class="principal" href="#gas/${prox}">Ir para ${R.nomeDoMes(prox)}</a>`;
     linha = s === 'enviado' ? (g.enviado.em ? `Enviado para a Euro em ${R.quando(g.enviado.em)}.` : 'Completo. Veio da planilha antiga.')
@@ -162,7 +164,6 @@ function telaGas() {
     <p class="estado">${linha}</p>
     <div class="acoes">${acao}</div>
     ${lidas ? `<label class="linha-campo">Data da leitura <input type="date" data-m="dataGas" value="${g.data || ''}"></label>` : ''}
-    ${lidas && Planilha.ligada() ? `<p class="linha-campo">Planilha do Google <button class="simples" data-a="planilhaMes">${Planilha.emDia(mes) ? 'Atualizada' : 'Atualizar agora'}</button></p>` : ''}
     </section><section class="predio">${linhas.join('')}
     <p class="legenda"><span><i class="falta"></i>Falta ler (mostra a última leitura)</span><span><i class="lido"></i>Lido</span><span><i class="olhar"></i>Conferir</span></p></section></main>${barra()}`;
 }
@@ -246,7 +247,7 @@ async function salvarLeitura(seguir = true) {
     if (feito !== null && !await confirmarMesFechado()) return false;
     aplicar(`Gás ${R.mesBarra(mes)}: apto ${u} = ${valor}${feito !== null ? ` (era ${feito})` : ''}`,
       [mudar('gas', mes, { [`leituras.${u}`]: valor, ...(estado.gas[mes]?.data ? {} : { data: R.hoje() }) })]);
-    Planilha.agendar();
+   
   }
   const recadoSalvo = () => { if (feito !== valor) aviso(`Apto ${u}: ${valor} salvo`, { botao: 'Desfazer', acao: () => acoes.desfazer() }); };
   medidor.tocado = false;
@@ -281,13 +282,13 @@ function telaSaloes() {
   const lista = R.doMes(estado.reservas, mes), pend = lista.filter(r => R.precisaEnviar('reservas', r)).length;
   const ativas = lista.filter(r => !r.cancelada);
   return `${topoMes()}<main class="duas"><section>${faixaPendentes('reservas', 'saloes')}
+    <div class="acoes"><button class="${pend ? 'secundario' : 'principal'}" data-a="novaReserva">Nova reserva</button>
+      <a class="${pend ? 'principal' : 'secundario'}" href="#enviar/reservas/${mes}">Enviar para a Euro</a></div>
     <div class="calendario"><div class="semana">${['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'].map(d => `<span>${d}</span>`).join('')}</div>
     <div class="janela"><div class="trilho">${[-1, 0, 1].map(n => painelMes(R.somarMes(mes, n))).join('')}</div></div></div>
     <p class="legenda"><span><i class="churrasqueira"></i>Churrasqueira</span><span><i class="gourmet"></i>Salão gourmet</span>
       ${mes !== HOJE_MES() ? '<button class="simples" data-a="hoje">Voltar para hoje</button>' : ''}</p></section>
-    <section><div class="acoes"><button class="${pend ? 'secundario' : 'principal'}" data-a="novaReserva">Nova reserva</button>
-      ${lista.length ? `<a class="${pend ? 'principal' : 'secundario'}" href="#enviar/reservas/${mes}">${pend ? 'Enviar para a Euro' : 'Enviar de novo'}</a>` : ''}</div>
-    <p class="estado">${ativas.length ? `${plural(ativas.length, 'reserva', 'reservas')} em ${R.nomeDoMes(mes)}${pend ? `, ${pend} para enviar` : ', tudo enviado'}.` : 'Nenhuma reserva neste mês. Toque em um dia para reservar.'}</p>
+    <section><p class="estado">${ativas.length ? `${plural(ativas.length, 'reserva', 'reservas')} em ${R.nomeDoMes(mes)}${pend ? `, ${pend} para enviar` : ', tudo enviado'}.` : 'Nenhuma reserva neste mês. Toque em um dia para reservar.'}</p>
     <ul class="lista">${lista.map(r => itemReserva(r)).join('')}</ul></section></main>${barra()}`;
 }
 const itemReserva = r => `<li><button data-a="abrirDia" data-d="${r.data}" class="${r.cancelada ? 'cancelada' : ''}"><span class="data"><b>${r.data.slice(8)}</b>${R.diaSemana(r.data).slice(0, 3)}</span>
@@ -373,7 +374,7 @@ function telaMudancas() {
   };
   return `${topoMes()}<main>${faixaPendentes('mudancas', 'mudancas')}
     <div class="acoes"><button class="${pend ? 'secundario' : 'principal'}" data-a="novaMudanca">Registrar mudança</button>
-    ${lista.length ? `<a class="${pend ? 'principal' : 'secundario'}" href="#enviar/mudancas/${mes}">${pend ? 'Enviar para a Euro' : 'Enviar de novo'}</a>` : ''}</div>
+    <a class="${pend ? 'principal' : 'secundario'}" href="#enviar/mudancas/${mes}">Enviar para a Euro</a></div>
     <div class="duas">${grupo('saida')}${grupo('entrada')}</div></main>${barra()}`;
 }
 function formularioMudanca(id) {
@@ -423,19 +424,30 @@ function documentoAtual(tipo) {
   return { doc: (tipo === 'reservas' ? R.documentoReservas : R.documentoMudancas)(itens, mes, nomeCondominio(), soNovos), itens, novos, ativos, mistura };
 }
 const previa = doc => `<article class="papel"><h2>${esc(doc.titulo)}</h2><p>${esc(doc.nome)}${doc.info ? `<br>${esc(doc.info)}` : ''}</p>
-  <div class="rolar"><table class="${doc.duasColunas ? 'numeros' : ''}"><thead><tr>${doc.colunas.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${doc.linhas.map(l => `<tr>${l.map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+  <div class="rolar"><table class="${doc.tipo}"><thead><tr>${(doc.tipo === 'gas' ? ['Apto', 'Leitura atual'] : doc.colunas).map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${doc.linhas.map(l => doc.tipo === 'gas'
+    ? `<tr><td>${l[0]}</td><td><b>${l[2] === '-' ? 'não lido' : esc(l[2])}</b> <small>${esc(R.textoAnterior(doc, l))}</small></td></tr>`
+    : `<tr>${l.map((c, i) => `<td class="${doc.colunas[i] === 'Apto' ? 'apto' : ''}">${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
   ${doc.notas.map(n => `<p>${esc(n)}</p>`).join('')}</article>`;
 
+// Mês vazio: mostra em quais meses há o que enviar
+function semNada(tipo) {
+  const nomes = { gas: 'Nenhuma leitura', reservas: 'Nenhuma reserva', mudancas: 'Nenhuma mudança' };
+  const conta = {};
+  if (tipo !== 'gas') for (const x of Object.values(estado[tipo])) if (!x.cancelada) conta[R.mesDe(x.data)] = (conta[R.mesDe(x.data)] || 0) + 1;
+  const meses = Object.keys(conta).sort().reverse().slice(0, 6);
+  return `<p class="estado">${nomes[tipo]} em ${R.mesExtenso(mes)}, então não há o que enviar.</p>
+    ${meses.length ? `<h2 class="grupo">Meses com registro</h2><div class="acoes">${meses.map(m => `<a class="secundario" href="#enviar/${tipo}/${m}">${maiuscula(R.mesBarra(m))} (${conta[m]})</a>`).join('')}</div>` : ''}`;
+}
 function telaEnviar() {
   const { tipo } = rota, chave = tipo + mes;
-  if (envio.chave !== chave) envio = { chave, tudo: false, arquivo: null, textoPDF: '' };
+  if (envio.chave !== chave) envio = { chave, tudo: true, arquivo: null, textoPDF: '' };
   const volta = { gas: 'gas', reservas: 'saloes', mudancas: 'mudancas' }[tipo];
   const { doc, novos, ativos, mistura } = documentoAtual(tipo);
   const vazio = tipo === 'gas' ? R.faltando(estado.gas, mes).length === UNIDADES.length : !ativos.length;
   const falta = tipo === 'gas' ? R.faltando(estado.gas, mes) : [];
   if (!vazio) prepararPDF(doc);
   return `<header class="topo"><a class="icone" href="#${volta}/${mes}" aria-label="Voltar">${I.esq}</a><h1>Enviar para a Euro</h1></header>
-    <main class="enviar">${vazio ? '<p class="estado">Não há nada para enviar neste mês.</p>' : `
+    <main class="enviar">${vazio ? semNada(tipo) : `
     ${falta.length ? `<a class="faixa" href="#gas/${mes}/${falta[0]}">${falta.length === 1 ? 'Falta ler' : 'Faltam'} ${falta.length > 8 ? `${falta.length} apartamentos` : falta.join(', ')}. <b>Completar</b></a>` : ''}
     ${mistura ? `<fieldset class="escolha"><legend>O que enviar</legend><label><input type="radio" name="escopo" data-m="escopo" value="" ${envio.tudo ? '' : 'checked'}><span>Só o que falta (${novos.length})</span></label><label><input type="radio" name="escopo" data-m="escopo" value="1" ${envio.tudo ? 'checked' : ''}><span>Mês inteiro (${ativos.length})</span></label></fieldset>` : ''}
     ${previa(doc)}
@@ -516,15 +528,21 @@ function telaHistorico() {
 }
 
 // ---------- AJUSTES ----------
+function estadoPlanilha() {
+  if (!Planilha.ligada()) return 'Copia gás, reservas e mudanças para as duas planilhas. Veja a etapa 5 do passo a passo.';
+  if (Planilha.erro) return `A última atualização falhou: ${esc(Planilha.erro)}`;
+  const n = Planilha.pendentes().length;
+  return n ? `Falta atualizar ${plural(n, 'mês', 'meses')}. Acontece sozinho em alguns segundos.` : 'As duas planilhas estão em dia.';
+}
 function telaAjustes() {
   const c = config();
   return `${topoTitulo('Ajustes')}<main class="estreito"><form id="ajustes" novalidate>
     <section class="bloco"><label>Nome do condomínio<input name="nome" autocomplete="off" value="${esc(c.nome || '')}" placeholder="Aparece no PDF e na mensagem"></label>
     <label>WhatsApp da Euro, com DDD (opcional)<input name="telefone" inputmode="tel" autocomplete="off" value="${esc(c.telefone || '')}" placeholder="Vazio: você escolhe a conversa na hora"></label></section>
-    <details class="bloco" ${c.planilhaUrl ? 'open' : ''}><summary>Planilha do Google (opcional)</summary><p>Copia as leituras de gás para a planilha. Veja a etapa 5 do passo a passo.</p>
+    <details class="bloco" ${c.planilhaUrl ? 'open' : ''}><summary>Planilhas do Google</summary><p>${estadoPlanilha()}</p>
     <label>Endereço do script<input name="planilhaUrl" inputmode="url" autocomplete="off" autocapitalize="off" value="${esc(c.planilhaUrl || '')}" placeholder="https://script.google.com/…/exec"></label>
     <label>Senha do script<input name="planilhaSenha" autocomplete="off" autocapitalize="off" value="${esc(c.planilhaSenha || '')}"></label>
-    ${Planilha.ligada() ? '<button type="button" class="secundario" data-a="testarPlanilha">Testar ligação</button>' : ''}</details>
+    ${Planilha.ligada() ? '<div class="acoes"><button type="button" class="secundario" data-a="testarPlanilha">Testar ligação</button><button type="button" class="secundario" data-a="atualizarPlanilha">Atualizar agora</button></div>' : ''}</details>
     <div class="acoes"><button class="principal">Salvar ajustes</button></div></form>
     <section class="bloco"><h2>Cópia de segurança</h2><p>Um arquivo com tudo que está no aplicativo. Guarde um de vez em quando no Google Drive ou no computador.</p>
     <div class="acoes"><button class="secundario" data-a="baixarCopia">Baixar cópia</button><button class="secundario" data-a="escolherArquivo">Importar arquivo</button></div><input type="file" id="arquivo" accept=".json,application/json" data-m="importar" hidden></section></main>${barra()}`;
@@ -585,21 +603,21 @@ const acoes = {
     const id = D.podeDesfazer();
     if (!id) return;
     const t = D.desfazer(id);
-    mostrarAlvo(id); Planilha.agendar();
+    mostrarAlvo(id);
     aviso(`Desfeito: ${t}`, { botao: 'Refazer', acao: () => acoes.refazer() });
   },
   refazer() {
     const id = D.podeRefazer();
     if (!id) return;
     const t = D.refazer(id);
-    mostrarAlvo(id); Planilha.agendar();
+    mostrarAlvo(id);
     aviso(`Refeito: ${t}`, { botao: 'Desfazer', acao: () => acoes.desfazer() });
   },
   async desfazerItem(el) {
     const { id } = el.dataset, h = estado.historico[id];
     const mudou = D.mudouDepois(id);
     if (!await perguntar({ titulo: 'Desfazer isto?', texto: h.descricao + (mudou ? '. Atenção: este dado foi mudado de novo depois. Desfazer volta para como estava antes desta alteração.' : ''), sim: 'Desfazer', perigo: mudou })) return;
-    D.desfazer(id); Planilha.agendar();
+    D.desfazer(id);
     aviso('Desfeito', { botao: 'Refazer', acao: () => acoes.refazer() });
   },
   abrirGrupo(el) { const { k } = el.dataset; abertos.has(k) ? abertos.delete(k) : abertos.add(k); mostrar(); },
@@ -657,10 +675,6 @@ const acoes = {
   verApto() {
     const l = R.ultimasLeituras(estado.gas, mes, medidor.u);
     folha(`<h2>Apto ${medidor.u}</h2>${l.length ? `<div class="rolar"><table class="numeros"><thead><tr><th>Mês</th><th>Leitura</th><th>Subiu</th></tr></thead><tbody>${l.slice(0, 12).map((x, i) => `<tr><td>${maiuscula(R.mesBarra(x.mes))}</td><td>${x.valor}</td><td>${l[i + 1] ? x.valor - l[i + 1].valor : ''}</td></tr>`).join('')}</tbody></table></div>` : '<p>Sem leituras guardadas.</p>'}<div class="botoes"><button class="simples" data-a="fecharFolha">Fechar</button></div>`);
-  },
-  async planilhaMes() {
-    try { aviso('Enviando para a planilha…'); const j = await Planilha.enviarMes(mes); aviso(`Planilha atualizada: ${j.gravadas} leituras na aba ${j.aba}`); }
-    catch (e) { aviso(`A planilha não foi atualizada: ${e.message}`, { erro: true }); }
   },
 
   abrirDia: el => abrirDia(el.dataset.d),
@@ -722,8 +736,13 @@ const acoes = {
   },
   escolherArquivo: () => $('#arquivo').click(),
   async testarPlanilha() {
-    try { const j = await Planilha.testar(); aviso(`Ligação certa com "${j.planilha}"`); }
+    try { const j = await Planilha.testar(); aviso(`Ligação certa com: ${j.planilhas.join(' e ')}`); }
     catch (e) { aviso(`A planilha não respondeu: ${e.message}`, { erro: true }); }
+  },
+  async atualizarPlanilha() {
+    try { aviso('Atualizando as planilhas…'); const n = await Planilha.sincronizar(); aviso(n ? 'Planilhas atualizadas' : 'As planilhas já estavam em dia'); }
+    catch (e) { aviso(`A planilha não atualizou: ${e.message}`, { erro: true }); }
+    mostrar();
   },
   recarregar: () => location.reload(),
 };
@@ -791,13 +810,14 @@ function mostrar() {
   if (rota.tela === 'ler') pintarMedidor();
 }
 let marcado = false;
-const depois = () => { if (!marcado) { marcado = true; queueMicrotask(() => { marcado = false; mostrar(); }); } };
+const agendarPlanilha = () => Planilha.agendar(D.mexeuAqui() ? 5000 : 25000, mostrar);
+const depois = () => { if (!marcado) { marcado = true; queueMicrotask(() => { marcado = false; mostrar(); if (estado.pronto) agendarPlanilha(); }); } };
 
 lerRota();
 D.iniciar(depois, t => aviso(t, { erro: true })).catch(e => {
   console.error(e);
   app.innerHTML = '<main class="entrar"><h1>Não abriu</h1><p>Confira os dados colados em firebase-config.js e a conexão com a internet.</p><button class="principal" data-a="recarregar">Tentar de novo</button></main>';
 });
-addEventListener('online', () => Planilha.agendar());
+addEventListener('online', agendarPlanilha);
 navigator.storage?.persist?.();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
