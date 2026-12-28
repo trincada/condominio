@@ -10,7 +10,7 @@ export const carregarPDF = () => carregando ??= new Promise((ok, erro) => {
   document.head.append(s);
 });
 
-const TINTA = [20, 32, 43], CINZA = [81, 96, 108], FAIXA = [240, 243, 246], ESCURO = [22, 50, 74];
+const TINTA = [20, 32, 43], CINZA = [81, 96, 108], FAIXA = [241, 242, 249], ESCURO = [35, 39, 80];
 const L = 210, A = 297, M = 18, LARG = L - 2 * M;
 
 export function gerarPDF(doc) {

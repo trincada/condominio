@@ -55,7 +55,34 @@ export function diasDoCalendario(mes) {
   return dias;
 }
 
+// ---------- saudação e feriados ----------
+export const NOME = 'Alexandra';
+export function saudacao(agora = new Date()) {
+  const h = +new Intl.DateTimeFormat('en-US', { hour: '2-digit', hourCycle: 'h23', timeZone: 'America/Sao_Paulo' }).format(agora);
+  return h >= 5 && h < 12 ? 'Bom dia' : h >= 12 && h < 18 ? 'Boa tarde' : 'Boa noite';
+}
+// Só feriados nacionais. Carnaval e Corpus Christi são ponto facultativo.
+const FERIADOS = {
+  '01-01': 'Ano Novo', '04-21': 'Tiradentes', '05-01': 'Dia do Trabalho', '09-07': 'Independência',
+  '10-12': 'Nossa Senhora Aparecida', '11-02': 'Finados', '11-15': 'Proclamação da República',
+  '11-20': 'Consciência Negra', '12-25': 'Natal',
+};
+function sextaSanta(a) {
+  const c = Math.floor(a / 100), d = a % 100, g = a % 19;
+  const h = (19 * g + c - Math.floor(c / 4) - Math.floor((c - Math.floor((c + 8) / 25) + 1) / 3) + 15) % 30;
+  const l = (32 + 2 * (c % 4) + 2 * Math.floor(d / 4) - h - d % 4) % 7;
+  const n = h + l - 7 * Math.floor((g + 11 * h + 22 * l) / 451) + 114;
+  return isoDe(new Date(a, Math.floor(n / 31) - 1, n % 31 + 1 - 2)); // Páscoa menos dois dias
+}
+export function feriado(iso) {
+  const nome = FERIADOS[iso.slice(5)];
+  if (nome) return iso.slice(5) === '11-20' && iso < '2024' ? '' : nome;
+  return iso === sextaSanta(+iso.slice(0, 4)) ? 'Sexta-feira Santa' : '';
+}
+
 // ---------- gás ----------
+// A data que veio da planilha antiga não é certa, então não aparece
+export const dataDaLeitura = g => g && !g.importado ? g.data || '' : '';
 export const leitura = (gas, mes, u) => {
   const v = gas[mes]?.leituras?.[u];
   return typeof v === 'number' ? v : null;
@@ -134,12 +161,15 @@ export const ocupante = (reservas, data, espaco, menosId) => Object.entries(rese
   .map(([id, r]) => ({ id, ...r }))
   .find(r => r.data === data && r.espaco === espaco && !r.cancelada && r.id !== menosId) || null;
 
-// Último nome usado para a unidade (reservas e mudanças de entrada)
-export function nomeConhecido(reservas, mudancas, u) {
-  const nomes = [...Object.values(reservas), ...Object.values(mudancas).filter(m => m.tipo === 'entrada')]
-    .filter(x => x.unidade === u && !x.cancelada);
-  const entrou = Object.values(mudancas).filter(m => m.tipo === 'saida' && m.unidade === u && !m.cancelada).map(m => m.data).sort().pop();
-  return nomes.filter(x => x.nome && (!entrou || x.data > entrou)).sort((a, b) => a.data.localeCompare(b.data)).pop()?.nome || '';
+// Nome do morador já guardado para o apartamento. Depois que alguém sai, o nome
+// antigo deixa de aparecer até um novo ser escrito.
+export function moradorDe(moradores, reservas, mudancas, u) {
+  const saiu = Object.values(mudancas).filter(m => m.tipo === 'saida' && m.unidade === u && !m.cancelada && m.data < hoje()).map(m => m.data).sort().pop();
+  const g = moradores?.[u];
+  if (g) return saiu && (g.entrada ? g.desde < saiu : g.desde <= saiu) ? '' : g.nome;
+  return [...Object.values(reservas), ...Object.values(mudancas).filter(m => m.tipo === 'entrada')]
+    .filter(x => x.unidade === u && !x.cancelada && x.nome && (!saiu || x.data > saiu))
+    .sort((a, b) => a.data.localeCompare(b.data)).pop()?.nome || '';
 }
 
 // ---------- documentos para a Euro ----------
@@ -157,7 +187,7 @@ const notasCorrecao = (tipo, itens) => itens.filter(x => antes(tipo, x)).map(x =
 
 export function documentoGas(gas, mes, nome) {
   const d = gas[mes] || {};
-  const notas = UNIDADES.filter(u => d.obs?.[u]).map(u => `Apto ${u}: ${d.obs[u]}`);
+  const notas = [];
   // Cada linha: apto, leitura anterior, leitura atual, mês da anterior
   const linhas = UNIDADES.map(u => {
     const ant = leituraAnterior(gas, mes, u), atual = leitura(gas, mes, u);
@@ -165,9 +195,9 @@ export function documentoGas(gas, mes, nome) {
     return [u, ant ? String(ant.valor) : '-', atual === null ? '-' : String(atual), quando];
   });
   const f = faltando(gas, mes);
-  if (f.length) notas.unshift(`Sem leitura neste mês: ${f.join(', ')}.`);
+  if (f.length) notas.push(`Sem leitura neste mês: ${f.join(', ')}.`);
   const titulo = `Medição de gás - ${mesExtenso(mes)}`;
-  const info = d.data ? `Leitura feita em ${dataBR(d.data)}` : '';
+  const info = dataDaLeitura(d) ? `Leitura feita em ${dataBR(d.data)}` : '';
   return {
     tipo: 'gas', mes, titulo, nome, info, notas,
     colunas: ['Apartamento', 'Leitura atual'], linhas,
@@ -218,10 +248,11 @@ export function documentoMudancas(itens, mes, nome, soNovidades) {
   };
 }
 
-export const linkWhatsApp = (telefone, texto) => {
+// No celular o endereço whatsapp:// abre direto o aplicativo, sem passar por página
+export const linkWhatsApp = (telefone, texto, celular) => {
   let n = String(telefone || '').replace(/\D/g, '');
   if (n.length === 10 || n.length === 11) n = '55' + n;
-  return `https://wa.me/${n}?text=${encodeURIComponent(texto)}`;
+  return `${celular ? `whatsapp://send?${n ? `phone=${n}&` : ''}` : `https://wa.me/${n}?`}text=${encodeURIComponent(texto)}`;
 };
 
 // ---------- planilha dos salões ----------

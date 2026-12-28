@@ -6,7 +6,7 @@ const ARQUIVOS = [
   './', 'index.html', 'estilo.css', 'app.js', 'dados.js', 'regras.js', 'pdf.js', 'planilha.js',
   'firebase-config.js', 'manifest.webmanifest',
   'bibliotecas/firebase-app.js', 'bibliotecas/firebase-firestore.js',
-  'bibliotecas/jspdf.js', 'bibliotecas/barlow-600.woff2',
+  'bibliotecas/jspdf.js', 'bibliotecas/figtree.woff2',
   'icones/icone-180.png', 'icones/icone-192.png', 'icones/icone-512.png',
 ];
 self.addEventListener('install', e => {
