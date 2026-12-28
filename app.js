@@ -69,7 +69,7 @@ function perguntar({ titulo, texto = '', sim, nao = 'Voltar', outro, perigo }) {
 // ---------- caminhos ----------
 const HOJE_MES = () => R.mesDe(R.hoje());
 let mes = HOJE_MES();
-let rota = { tela: 'gas' };
+let rota = { tela: 'saloes' };
 function lerRota() {
   const [tela, a, b] = location.hash.slice(1).split('/');
   const mesOk = m => /^\d{4}-(0[1-9]|1[0-2])$/.test(m || '');
@@ -78,7 +78,7 @@ function lerRota() {
     rota = { tela: tela === 'gas' && UNIDADES.includes(b) ? 'ler' : tela, u: b };
   } else if (tela === 'enviar' && R.NOME_TIPO[a] && mesOk(b)) { mes = b; rota = { tela, tipo: a }; }
   else if (['historico', 'ajustes'].includes(tela)) rota = { tela };
-  else rota = { tela: 'gas' };
+  else rota = { tela: 'saloes' }; // tela que abre primeiro
 }
 const ir = h => { if (location.hash === '#' + h) mostrar(); else location.hash = h; };
 const trocar = h => { history.replaceState(null, '', '#' + h); lerRota(); mostrar(); };
@@ -122,7 +122,7 @@ function faixaPendentes(tipo, tela) {
   return p.length ? `<a class="faixa" href="#${tela}/${p[0]}">Falta enviar ${p.map(R.mesBarra).join(', ')} para a Euro. <b>Ver</b></a>` : '';
 }
 const barra = () => {
-  const itens = [['gas', 'Gás', `gas/${mes}`, 'gas'], ['saloes', 'Salões', `saloes/${mes}`, 'reservas'], ['mudancas', 'Mudanças', `mudancas/${mes}`, 'mudancas'], ['historico', 'Histórico', 'historico']];
+  const itens = [['saloes', 'Salões', `saloes/${mes}`, 'reservas'], ['gas', 'Gás', `gas/${mes}`, 'gas'], ['mudancas', 'Mudanças', `mudancas/${mes}`, 'mudancas'], ['historico', 'Histórico', 'historico']];
   return `<nav class="barra">${itens.map(([t, n, h, tipo]) => `<a href="#${h}" ${rota.tela === t ? 'aria-current="page"' : ''}>${I[t]}<span>${n}</span>${tipo && mesesPendentes(tipo).length ? '<i aria-label="há pendências"></i>' : ''}</a>`).join('')}</nav>`;
 };
 function etiqueta(tipo, x) {
